@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Comet Yo-Yo</title>
+<meta name="claude:search" content="Comet Yo-Yo is a small arcade game where you fly a kite-shaped ship and swing a comet on a stretchy string to smash spiky burrs. It has a self-playing demo, mouse, touch and keyboard controls, combos and a best score.">
+<link href="https://fonts.googleapis.com/css2?family=Chango&family=Nunito:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e8ecff;--ink:#1c1b4b;--btn:#ff5d8f;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f0e2a;--ink:#eef0ff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f0e2a;--ink:#eef0ff;color-scheme:dark}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 15px Nunito,system-ui,sans-serif;text-align:center;padding:12px}
+h1{font:28px Chango,Impact,sans-serif;margin:4px 0}
+p{margin:6px auto;max-width:400px}
+canvas{display:block;margin:8px auto;width:min(100%,400px,calc(65vh * 2 / 3));aspect-ratio:2/3;border-radius:18px;touch-action:none;background:#211f5c}
+button{font:800 17px Nunito,system-ui,sans-serif;background:var(--btn);color:#1c1b4b;border:0;border-radius:99px;padding:10px 28px;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>Comet Yo-Yo</h1>
+<p id="tip">Demo: watch the ship circle to whip the comet.</p>
+<canvas id="c" width="800" height="1200" aria-label="Game area"></canvas>
+<button id="go">Play</button>
+<p>Drag or move the mouse (or use arrows / WASD). Only a fast, <b>glowing</b> comet smashes burrs. Don’t let a burr touch your ship. Chain hits for combos. Gold burrs give back a heart. Orange burrs dash, purple ones split, and a big red boss shows up every so often. Grab the orbs for a giant comet or a time freeze.</p>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),go=document.getElementById('go'),tip=document.getElementById('tip');
+let best=0;try{best=+localStorage.getItem('yoyo')||0}catch(e){}
+let ship,com,foes,bits,score,lives,combo,ct,spawn,t,safe,mode='demo',keys={},aim={x:200,y:300};
+let big,ice,shake,pups,boss,msg,mt,au;
+function beep(f,l){if(mode!='play'||!au)return;let o=au.createOscillator(),g=au.createGain();o.type='triangle';o.frequency.value=f;g.gain.value=.08;g.gain.exponentialRampToValueAtTime(.001,au.currentTime+l);o.connect(g).connect(au.destination);o.start();o.stop(au.currentTime+l)}
+function say(s){msg=s;mt=2}
+function reset(){big=0;ice=0;shake=0;pups=[];boss=25;msg='';mt=0;ship={x:200,y:300};com={x:200,y:370,vx:0,vy:0};foes=[];bits=[];score=0;lives=3;combo=0;ct=0;spawn=0;t=0;safe=1;aim={x:200,y:300}}
+function burst(px,py,col){for(let i=0;i<12;i++){let a=Math.random()*7,s=60+Math.random()*160;bits.push({x:px,y:py,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:.5,col})}}
+function add(){let side=Math.random()*4|0,u=Math.random();let q=Math.random(),k=t>12&&q<.2?'dash':t>20&&q<.4?'split':'burr';foes.push({x:side<2?u*400:side==2?-20:420,y:side>1?u*600:side?620:-20,r:k=='split'?18:13,k,hp:1,cd:0,gold:k=='burr'&&Math.random()<.07,p:Math.random()*7})}
+function step(d){
+ t+=d;safe-=d;ct-=d;if(ct<=0)combo=0;
+ if(mode=='demo')aim={x:200+Math.cos(t*4)*70+Math.sin(t*.6)*60,y:300+Math.sin(t*4)*70+Math.cos(t*.5)*120};
+ let kx=(keys.ArrowRight||keys.d||0)-(keys.ArrowLeft||keys.a||0),ky=(keys.ArrowDown||keys.s||0)-(keys.ArrowUp||keys.w||0);
+ if(kx||ky)aim={x:ship.x+kx*45,y:ship.y+ky*45};
+ let dx=aim.x-ship.x,dy=aim.y-ship.y,m=Math.hypot(dx,dy),mv=Math.min(m,420*d);
+ if(m){ship.x+=dx/m*mv;ship.y+=dy/m*mv}
+ ship.x=Math.max(10,Math.min(390,ship.x));ship.y=Math.max(10,Math.min(590,ship.y));
+ let sx=ship.x-com.x,sy=ship.y-com.y,L=Math.hypot(sx,sy)||1,f=Math.max(0,L-45)*38;
+ com.vx+=sx/L*f*d;com.vy+=sy/L*f*d;com.vx*=1-.9*d;com.vy*=1-.9*d;com.x+=com.vx*d;com.y+=com.vy*d;
+ let hot=Math.hypot(com.vx,com.vy)>230;
+ big-=d;ice-=d;mt-=d;shake*=1-6*d;
+ if(mode=='play'&&t>boss){boss=t+40;foes.push({x:200,y:-40,r:34,k:'boss',hp:6,cd:0,p:0});say('Big burr! Hit it 6 times');beep(90,.8)}
+ for(let i=pups.length;i--;){let q=pups[i];q.l-=d;if(Math.hypot(q.x-ship.x,q.y-ship.y)<24){if(q.k=='big'){big=7;say('Giant comet!')}else{ice=4;say('Time freeze!')}beep(880,.4);pups.splice(i,1)}else if(q.l<0)pups.splice(i,1)}
+ spawn-=d;if(spawn<=0&&ice<=0){add();spawn=Math.max(.3,1.2-t*.012)}
+ for(let i=foes.length;i--;){let e=foes[i],ex=ship.x-e.x,ey=ship.y-e.y,l=Math.hypot(ex,ey)||1,v=38+Math.min(t,90)*.6;
+  e.cd-=d;e.p+=d*3;if(e.k=='dash')v*=Math.sin(e.p)>.4?3:.3;if(e.k=='boss')v*=.55;if(ice>0)v=0;
+  e.x+=ex/l*v*d;e.y+=ey/l*v*d;
+  if(hot&&e.cd<=0&&Math.hypot(com.x-e.x,com.y-e.y)<e.r+(big>0?28:14)){combo++;ct=1.5;score+=10*combo;shake=e.k=='boss'?12:4;beep(300+Math.min(combo,12)*50,.12);burst(e.x,e.y,e.gold?'#ffd447':'#7dffcf');
+   if(--e.hp>0){e.cd=.6;com.vx*=-.7;com.vy*=-.7;continue}
+   foes.splice(i,1);if(e.gold&&lives<3)lives++;
+   if(e.k=='split')for(let s of[-22,22])foes.push({x:e.x+s,y:e.y,r:9,k:'mini',hp:1,cd:.4,p:0});
+   if(e.k=='boss'){score+=300;say('Boss smashed! +300')}
+   if(e.k=='boss'||Math.random()<.08)pups.push({x:Math.max(20,Math.min(380,e.x)),y:Math.max(40,Math.min(580,e.y)),k:Math.random()<.5?'big':'ice',l:8})}
+  else if(l<e.r+8&&safe<=0){if(e.k!='boss')foes.splice(i,1);shake=14;beep(120,.3);burst(ship.x,ship.y,'#ff5d8f');safe=1.2;if(mode=='play'&&--lives<=0){mode='over';if(score>best){best=score;try{localStorage.setItem('yoyo',best)}catch(e){}}go.textContent='Play again';tip.textContent='Game over. Score '+score+', best '+best+'.'}}
+ }
+ for(let b of bits){b.x+=b.vx*d;b.y+=b.vy*d;b.l-=d}bits=bits.filter(b=>b.l>0);
+}
+function dot(px,py,r,col){x.fillStyle=col;x.beginPath();x.arc(px,py,r,0,7);x.fill()}
+function draw(){
+ x.setTransform(2,0,0,2,(Math.random()-.5)*shake*2,(Math.random()-.5)*shake*2);x.fillStyle=ice>0?'#1d4a73':'#211f5c';x.fillRect(-20,-20,440,640);
+ for(let i=0;i<50;i++)dot(i*97%400,i*173%600,1,'#8d8ad6');
+ x.strokeStyle='#ffffff88';x.lineWidth=1.5;x.beginPath();x.moveTo(ship.x,ship.y);x.lineTo(com.x,com.y);x.stroke();
+ let hot=Math.hypot(com.vx,com.vy)>230;
+ if(hot){for(let i=1;i<6;i++)dot(com.x-com.vx*i*.012,com.y-com.vy*i*.012,13-i*2,'#ffb03855');dot(com.x,com.y,18,'#ffb03866')}
+ dot(com.x,com.y,big>0?25:11,hot?'#ffe27a':'#8f8aa8');
+ for(let q of pups){dot(q.x,q.y,14,q.k=='big'?'#ffb038':'#8fe3ff');x.fillStyle='#211f5c';x.font='800 16px sans-serif';x.textAlign='center';x.fillText(q.k=='big'?'●':'❄',q.x,q.y+6)}
+ for(let e of foes){x.fillStyle=e.gold?'#ffd447':{dash:'#ff8a5c',split:'#c79bff',mini:'#c79bff',boss:e.cd>0?'#fff':'#ff6b6b'}[e.k]||'#7dffcf';x.beginPath();for(let i=0;i<16;i++){let a=e.p+i*Math.PI/8,r=i%2?e.r*.62:e.r+2;x.lineTo(e.x+Math.cos(a)*r,e.y+Math.sin(a)*r)}x.fill();dot(e.x-3,e.y,2,'#211f5c');dot(e.x+3,e.y,2,'#211f5c')}
+ if(safe<=0||mode=='demo'||safe*10%2<1){x.fillStyle='#ff5d8f';x.beginPath();x.moveTo(ship.x,ship.y-13);x.lineTo(ship.x+10,ship.y);x.lineTo(ship.x,ship.y+10);x.lineTo(ship.x-10,ship.y);x.fill()}
+ for(let b of bits)dot(b.x,b.y,3,b.col);
+ x.fillStyle='#fff';x.font='800 18px Nunito,sans-serif';x.textAlign='left';x.fillText(mode=='demo'?'Demo':'Score '+score,14,28);
+ x.textAlign='right';x.fillText('♥'.repeat(Math.max(0,lives)),386,28);
+ x.textAlign='center';if(combo>1)x.fillText('Combo ×'+combo,200,60);if(mt>0)x.fillText(msg,200,90);
+ if(mode=='over'){x.font='28px Chango,Impact,sans-serif';x.fillText('Game over',200,290);x.font='800 18px Nunito,sans-serif';x.fillText('Score '+score+', best '+best,200,325)}
+}
+function point(e){if(mode!='play')return;let r=c.getBoundingClientRect();aim={x:(e.clientX-r.left)/r.width*400,y:(e.clientY-r.top)/r.height*600-(e.pointerType=='touch'?45:0)}}
+c.onpointermove=point;c.onpointerdown=point;
+onkeydown=e=>{let k=e.key.length>1?e.key:e.key.toLowerCase();if(/^(Arrow\w+|[wasd])$/.test(k)){keys[k]=1;e.preventDefault()}};
+onkeyup=e=>{keys[e.key.length>1?e.key:e.key.toLowerCase()]=0};
+go.onclick=()=>{try{au=au||new AudioContext();au.resume()}catch(e){}reset();mode='play';go.textContent='Restart';tip.textContent='Swing in circles. Smash the burrs!';go.blur()};
+reset();let last=performance.now();
+(function loop(n){let d=Math.min(.033,Math.max(0,(n-last)/1000));last=n;if(mode!='over')step(d);draw();requestAnimationFrame(loop)})(last);
+</script>
+</body>
+</html>
